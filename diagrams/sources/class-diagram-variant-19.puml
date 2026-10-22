@@ -1,0 +1,310 @@
+@startuml
+!pragma layout smetana
+
+title Диаграмма классов — система агрегации и анализа логов (вариант 19)
+
+skinparam classAttributeIconSize 0
+left to right direction
+
+enum LogLevel {
+    CRITICAL
+    WARNING
+    INFO
+}
+
+enum LogStatus {
+    CREATED
+    IN_BUFFER
+    PROCESSING
+    COMPLETED
+    REJECTED
+}
+
+enum EventType {
+    WORKER_RELEASED
+    LOG_GENERATED
+}
+
+class SimulationConfig {
+    - sourceCount: int
+    - lambdas: double[]
+    - workerCount: int
+    - minServiceTime: double
+    - maxServiceTime: double
+    - bufferCapacity: int
+    - totalLogs: int
+    - seed: long
+}
+
+class LogEntry {
+    - id: int
+    - sourceId: int
+    - level: LogLevel
+    - createdAt: double
+    - bufferEnteredAt: double
+    - serviceStartedAt: double
+    - completedAt: double
+    - rejectedAt: double
+    - status: LogStatus
+
+    + markBuffered(time: double): void
+    + markProcessing(time: double): void
+    + markCompleted(time: double): void
+    + markRejected(time: double): void
+}
+
+class LogSource {
+    - id: int
+    - level: LogLevel
+    - lambda: double
+    - generatedCount: int
+
+    + generateLog(time: double): LogEntry
+    + getNextGenerationTime(time: double): double
+}
+
+class RingBuffer {
+    - capacity: int
+    - slots: LogEntry[]
+    - putPointer: int
+
+    + findFreeSlot(): int
+    + put(log: LogEntry, position: int): void
+    + ejectUnderPointer(): LogEntry
+    + putUnderPointer(log: LogEntry): void
+    + isFull(): boolean
+    + isEmpty(): boolean
+    + hasLogsOfSource(sourceId: int): boolean
+    + findHighestPrioritySource(): int
+    + extractOldestOfSource(sourceId: int): LogEntry
+}
+
+class PlacementDispatcher {
+    - buffer: RingBuffer
+    - workers: Worker[]
+    - selectionDispatcher: SelectionDispatcher
+    - statistics: StatisticsCollector
+
+    + placeLog(log: LogEntry, time: double): void
+    - findFreeWorkerByPriority(): Worker
+}
+
+class SelectionDispatcher {
+    - buffer: RingBuffer
+    - eventCalendar: EventCalendar
+    - statistics: StatisticsCollector
+    - currentPacketSourceId: int
+
+    + startService(worker: Worker, log: LogEntry, time: double): void
+    + onWorkerReleased(worker: Worker, time: double): void
+    - choosePacketSource(): int
+}
+
+class Worker {
+    - id: int
+    - currentLog: LogEntry
+    - busy: boolean
+    - busyFrom: double
+    - totalBusyTime: double
+    - minServiceTime: double
+    - maxServiceTime: double
+
+    + isFree(): boolean
+    + startProcessing(log: LogEntry, time: double): double
+    + finishProcessing(time: double): LogEntry
+    - generateServiceDuration(): double
+}
+
+abstract class ScheduledEvent {
+    - time: double
+    - sequenceNumber: long
+
+    + getTime(): double
+    + getType(): EventType
+    + execute(engine: SimulationEngine): void
+}
+
+class LogGeneratedEvent {
+    - source: LogSource
+
+    + getType(): EventType
+    + execute(engine: SimulationEngine): void
+}
+
+class WorkerReleasedEvent {
+    - worker: Worker
+
+    + getType(): EventType
+    + execute(engine: SimulationEngine): void
+}
+
+class EventCalendar {
+    - events: ScheduledEvent[]
+    - nextSequenceNumber: long
+
+    + add(event: ScheduledEvent): void
+    + next(): ScheduledEvent
+    + isEmpty(): boolean
+    + snapshot(): ScheduledEvent[]
+}
+
+class SimulationEngine {
+    - currentTime: double
+    - generatedTotal: int
+    - config: SimulationConfig
+    - sources: LogSource[]
+    - workers: Worker[]
+    - buffer: RingBuffer
+    - eventCalendar: EventCalendar
+    - placementDispatcher: PlacementDispatcher
+    - selectionDispatcher: SelectionDispatcher
+    - statistics: StatisticsCollector
+
+    + initialize(): void
+    + step(): StepSnapshot
+    + run(): StatisticsCollector
+    ~ processLogGenerated(event: LogGeneratedEvent): void
+    ~ processWorkerReleased(event: WorkerReleasedEvent): void
+}
+
+class StatisticsCollector {
+    - generatedBySource: Map
+    - rejectedBySource: Map
+    - completedBySource: Map
+    - sumWaitingBySource: Map
+    - sumServiceBySource: Map
+    - sumSqWaitingBySource: Map
+    - sumSqServiceBySource: Map
+    - workerBusyTime: Map
+
+    + recordGenerated(log: LogEntry): void
+    + recordRejected(log: LogEntry): void
+    + recordServiceStart(log: LogEntry, worker: Worker): void
+    + recordCompleted(log: LogEntry, worker: Worker): void
+
+    + getRejectProbability(sourceId: int): double
+    + getAverageSystemTime(sourceId: int): double
+    + getAverageWaitingTime(sourceId: int): double
+    + getAverageServiceTime(sourceId: int): double
+    + getWaitingTimeVariance(sourceId: int): double
+    + getServiceTimeVariance(sourceId: int): double
+    + getWorkerUtilization(workerId: int, totalTime: double): double
+}
+
+class StepSnapshot {
+    - time: double
+    - calendar: ScheduledEvent[]
+    - bufferSlots: LogEntry[]
+    - putPointer: int
+    - workerStates: String[]
+    - currentPacketSourceId: int
+}
+
+class AutoModeRunner {
+    - baseConfig: SimulationConfig
+
+    + findRequiredLogCount(): int
+    + buildSummaryTable(): ResultsTable
+    - estimateCount(p: double): int
+}
+
+class ResultsTable {
+    - sourceRows: Map
+    - workerRows: Map
+}
+
+ScheduledEvent <|-- LogGeneratedEvent
+ScheduledEvent <|-- WorkerReleasedEvent
+
+LogGeneratedEvent --> "1" LogSource
+WorkerReleasedEvent --> "1" Worker
+
+ScheduledEvent --> EventType
+ScheduledEvent ..> SimulationEngine : выполняется движком
+
+LogSource ..> LogEntry : создаёт
+LogSource --> LogLevel
+LogEntry --> LogStatus
+LogEntry --> LogLevel
+
+PlacementDispatcher --> RingBuffer
+PlacementDispatcher --> "1..*" Worker
+PlacementDispatcher --> SelectionDispatcher : передаёт лог на обслуживание
+PlacementDispatcher --> StatisticsCollector
+
+SelectionDispatcher --> RingBuffer
+SelectionDispatcher --> EventCalendar : планирует WORKER_RELEASED
+SelectionDispatcher --> StatisticsCollector
+
+RingBuffer "1" o-- "0..*" LogEntry : хранит
+Worker --> "0..1" LogEntry : обрабатывает
+
+SimulationEngine --> SimulationConfig
+SimulationEngine --> "1..*" LogSource
+SimulationEngine --> "1..*" Worker
+SimulationEngine --> RingBuffer
+SimulationEngine --> EventCalendar
+SimulationEngine --> PlacementDispatcher
+SimulationEngine --> SelectionDispatcher
+SimulationEngine --> StatisticsCollector
+SimulationEngine ..> StepSnapshot : формирует (ОД1)
+
+EventCalendar "1" o-- "0..*" ScheduledEvent
+
+AutoModeRunner ..> SimulationEngine : многократный запуск
+AutoModeRunner ..> ResultsTable : формирует (ОР1)
+
+note right of EventCalendar
+События упорядочиваются:
+1. по возрастанию времени;
+2. при равном времени WORKER_RELEASED
+   раньше LOG_GENERATED;
+3. при остальных совпадениях — по sequenceNumber.
+end note
+
+note bottom of RingBuffer
+Д1ОЗ1 — постановка по кольцу:
+поиск свободного места начинается с putPointer.
+После записи в слот p: putPointer = (p + 1) mod capacity.
+
+Д1ОО1 — отказ под указателем:
+если свободных мест нет, лог под putPointer
+выбивается (получает отказ), новый лог
+занимает его слот, putPointer сдвигается.
+
+Извлечение лога из буфера putPointer не меняет.
+end note
+
+note bottom of PlacementDispatcher
+Д2П1 — приоритет по номеру прибора:
+свободный worker ищется перебором с Worker 1.
+Лог попадает в буфер только если
+все worker заняты.
+end note
+
+note bottom of SelectionDispatcher
+Д2Б5 — приоритет по номеру источника, пакетом:
+currentPacketSourceId — источник текущего пакета.
+Пока в буфере есть логи этого источника,
+берутся только они (внутри пакета — FIFO
+по bufferEnteredAt). Когда они закончились,
+выбирается источник с наименьшим номером
+среди логов в буфере (1 = Critical).
+end note
+
+note bottom of Worker
+ПЗ2 — равномерное время обслуживания:
+serviceDuration = minServiceTime
++ U(0,1) * (maxServiceTime - minServiceTime).
+Для логов: 2–8 мс.
+end note
+
+note bottom of LogSource
+ИЗ1 — пуассоновский поток:
+интервал между логами = -ln(U) / lambda,
+U — равномерная на (0,1).
+Источник бесконечный (ИБ): генерация
+идёт, пока generatedTotal < totalLogs.
+end note
+
+@enduml
