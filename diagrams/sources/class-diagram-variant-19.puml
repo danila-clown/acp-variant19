@@ -81,23 +81,23 @@ class RingBuffer {
 
 class PlacementDispatcher {
     - buffer: RingBuffer
-    - workers: Worker[]
     - selectionDispatcher: SelectionDispatcher
     - statistics: StatisticsCollector
 
     + placeLog(log: LogEntry, time: double): void
-    - findFreeWorkerByPriority(): Worker
 }
 
 class SelectionDispatcher {
     - buffer: RingBuffer
+    - workers: Worker[]
     - eventCalendar: EventCalendar
     - statistics: StatisticsCollector
     - currentPacketSourceId: int
 
-    + startService(worker: Worker, log: LogEntry, time: double): void
-    + onWorkerReleased(worker: Worker, time: double): void
+    + dispatch(time: double): void
+    - findFreeWorkerByPriority(): Worker
     - choosePacketSource(): int
+    - startService(worker: Worker, log: LogEntry, time: double): void
 }
 
 class Worker {
@@ -228,11 +228,11 @@ LogEntry --> LogStatus
 LogEntry --> LogLevel
 
 PlacementDispatcher --> RingBuffer
-PlacementDispatcher --> "1..*" Worker
-PlacementDispatcher --> SelectionDispatcher : передаёт лог на обслуживание
+PlacementDispatcher --> SelectionDispatcher : вызывает dispatch после постановки в буфер
 PlacementDispatcher --> StatisticsCollector
 
 SelectionDispatcher --> RingBuffer
+SelectionDispatcher --> "1..*" Worker
 SelectionDispatcher --> EventCalendar : планирует WORKER_RELEASED
 SelectionDispatcher --> StatisticsCollector
 
@@ -276,13 +276,16 @@ note bottom of RingBuffer
 end note
 
 note bottom of PlacementDispatcher
-Д2П1 — приоритет по номеру прибора:
-свободный worker ищется перебором с Worker 1.
-Лог попадает в буфер только если
-все worker заняты.
+Каждый новый лог сначала ставится в буфер
+(Д1ОЗ1, при переполнении Д1ОО1), затем
+вызывается SelectionDispatcher.dispatch().
 end note
 
 note bottom of SelectionDispatcher
+Д2П1 — приоритет по номеру прибора:
+dispatch() ищет свободный worker перебором с Worker 1
+и повторяет, пока буфер не пуст и есть свободный worker.
+
 Д2Б5 — приоритет по номеру источника, пакетом:
 currentPacketSourceId — источник текущего пакета.
 Пока в буфере есть логи этого источника,
