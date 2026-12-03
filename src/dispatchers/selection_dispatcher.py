@@ -1,5 +1,13 @@
 class SelectionDispatcher:
-    """ДВ: выбор worker (Д2П1) и лога (Д2Б5, пакетом по номеру источника)."""
+    """ДВ: выбор worker (Д2П1) и лога (Д2Б5, пакетом по номеру источника).
+
+    Терминология:
+    - заявка - один лог; воркер обслуживает ровно одну заявку за раз;
+    - пакет - не единица обслуживания, а правило выбора (Д2Б5): все логи одного
+      источника, лежащие в буфере. Они обслуживаются по одному, подряд, пока логи
+      этого источника есть в буфере; после этого выбирается источник с наименьшим
+      номером среди оставшихся логов.
+    """
 
     def __init__(self, buffer, workers, calendar, statistics,
                  service_min, service_max, rng):
@@ -32,8 +40,6 @@ class SelectionDispatcher:
         return None
 
     def choose_packet_source(self):
-        # Д2Б5: пока в буфере есть логи текущего источника - продолжаем пакет,
-        # иначе берём источник с наименьшим номером
         cur = self.current_packet_source_id
         if cur is None or not self.buffer.has_logs_of_source(cur):
             cur = self.buffer.find_highest_priority_source()

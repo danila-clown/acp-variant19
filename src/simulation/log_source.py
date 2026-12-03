@@ -5,14 +5,16 @@ from request.log_level import LogLevel
 
 
 class LogSource:
-    """Источник логов - один микросервис (ИБ, ИЗ1)."""
+    """Источник логов - один микросервис (ИБ, ИЗ1: пуассоновский поток).
+
+    Каждый создаваемый лог - отдельная заявка."""
 
     def __init__(self, source_id, intensity):
         self.id = source_id
         self.level = LogLevel.for_source(source_id)
         self.intensity = intensity
         self.generated_count = 0
-        self.generation_times = []      # для временной диаграммы
+        self.generation_times = []
 
     def generate_log(self, time, log_id):
         self.generated_count += 1

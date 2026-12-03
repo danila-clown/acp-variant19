@@ -34,6 +34,7 @@ class RingBuffer:
         return sum(1 for s in self.slots if s is not None)
 
     def has_logs_of_source(self, source_id):
+        """Есть ли в буфере хотя бы один лог источника (то есть не закончился ли его пакет)."""
         return any(s is not None and s.source_id == source_id for s in self.slots)
 
     def find_highest_priority_source(self):
@@ -41,7 +42,7 @@ class RingBuffer:
         return min(s.source_id for s in self.slots if s is not None)
 
     def extract_oldest_of_source(self, source_id):
-        """Извлекает лог источника, дольше всех лежащий в буфере (FIFO).
+        """Извлекает ОДИН лог источника, дольше всех лежащий в буфере (FIFO внутри пакета).
         put_pointer не меняется."""
         candidates = [(s.buffer_entered_at, s.id, i)
                       for i, s in enumerate(self.slots)

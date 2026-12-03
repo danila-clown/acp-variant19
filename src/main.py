@@ -1,17 +1,3 @@
-"""Точка входа.
-
-Пошаговый режим (ОД1):
-    python main.py
-    python main.py --source-count 4 --worker-count 2 --buffer-capacity 3
-
-Автоматический режим (ОР1):
-    python main.py --automatic
-    python main.py --automatic --source-count 10 --requests-per-source 500
-
-Если в автоматическом режиме не указан --requests-per-source,
-число логов подбирается автоматически по вероятности отказа.
-"""
-
 import argparse
 import random
 import sys
